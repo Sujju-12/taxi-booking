@@ -20,7 +20,7 @@ Jenkins does not deploy to Kubernetes. ArgoCD reconciles manifests from Git.
 
 ## Docker Hub configuration
 1. Create a Docker Hub repository named taxi-booking.
-2. Set the Jenkins environment variable DOCKERHUB_NAMESPACE to your Docker Hub username or organization.
+2. Set the Jenkins environment variable DOCKERHUB_NAMESPACE to `srujan12` (or your Docker Hub organization if you later move the image).
 3. Add a Jenkins Username with password credential with ID dockerhub-credentials. Use a Docker Hub access token as the password, not your account password.
 4. The pipeline tags images as DOCKERHUB_NAMESPACE/taxi-booking:GIT_COMMIT_SHA.
 5. Prefer an immutable-tag policy for release tags in Docker Hub.
@@ -32,7 +32,7 @@ For a public Docker Hub repository, Kubernetes can pull without credentials. For
 - Maven and Java 8 (the current Maven compiler target is Java 7).
 - Jenkins Pipeline, Credentials Binding and JUnit plugins.
 - Configure pipeline script path as ci/Jenkinsfile.
-- Configure DOCKERHUB_NAMESPACE in Jenkins.
+- Configure Jenkins global environment variable `DOCKERHUB_NAMESPACE=srujan12`.
 - Add Jenkins credential sonarqube-token and SONAR_HOST_URL to enable SonarQube.
 - Set ZAP_TARGET_URL only for an owned, isolated development deployment.
 - Set COSIGN_KMS_URI only after configuring a signing key and permissions.
@@ -40,7 +40,7 @@ For a public Docker Hub repository, Kubernetes can pull without credentials. For
 Never store credentials in Git. Use Jenkins Credentials for Docker Hub and SonarQube tokens.
 
 ## ArgoCD bootstrap
-Install ArgoCD and ensure it can read this repository. Replace YOUR_DOCKERHUB_USERNAME in kubernetes/overlays/dev/kustomization.yaml with your Docker Hub username or organization. Replace REPLACE_WITH_COMMIT_SHA with the approved image tag, then bootstrap the root Application:
+Install ArgoCD and ensure it can read this repository. Replace srujan12 in kubernetes/overlays/dev/kustomization.yaml with your Docker Hub username or organization. Replace REPLACE_WITH_COMMIT_SHA with the approved image tag, then bootstrap the root Application:
 
 kubectl apply -n argocd -f gitops/argocd/root-app.yaml
 
