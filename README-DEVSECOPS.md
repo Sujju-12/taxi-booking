@@ -11,7 +11,7 @@ This starter adds CI security checks and ArgoCD-managed Kubernetes configuration
 6. Trivy filesystem, secret, Dockerfile and Kubernetes manifest scans.
 7. Docker image build and Trivy image scan.
 8. Syft CycloneDX SBOM generation.
-9. Push the approved immutable commit-SHA tag to Docker Hub.
+9. Push the approved full-commit-SHA image tag to Docker Hub from trusted dev/main branch builds only.
 10. Optional Cosign signing.
 11. Optional OWASP ZAP baseline DAST against a non-production URL.
 12. Publish reports and image tag for a reviewed GitOps update.
@@ -22,7 +22,7 @@ Jenkins does not deploy to Kubernetes. ArgoCD reconciles manifests from Git.
 1. Create a Docker Hub repository named taxi-booking.
 2. Set the Jenkins environment variable DOCKERHUB_NAMESPACE to `srujan12` (or your Docker Hub organization if you later move the image).
 3. Add a Jenkins Username with password credential with ID dockerhub-credentials. Use a Docker Hub access token as the password, not your account password.
-4. The pipeline tags images as DOCKERHUB_NAMESPACE/taxi-booking:GIT_COMMIT_SHA.
+4. The pipeline tags images as DOCKERHUB_NAMESPACE/taxi-booking:<full-commit-sha>. Feature and pull-request builds can build and scan images but cannot push them.
 5. Prefer an immutable-tag policy for release tags in Docker Hub.
 
 For a public Docker Hub repository, Kubernetes can pull without credentials. For a private repository, create an imagePullSecret in the taxi-booking namespace and reference it from the Deployment's spec.template.spec.imagePullSecrets. Never commit the secret YAML or token.
@@ -33,6 +33,7 @@ For a public Docker Hub repository, Kubernetes can pull without credentials. For
 - Jenkins Pipeline, Credentials Binding and JUnit plugins.
 - Configure pipeline script path as ci/Jenkinsfile.
 - Configure Jenkins global environment variable `DOCKERHUB_NAMESPACE=srujan12`.
+- Use a Multibranch Pipeline so `BRANCH_NAME` is populated. Docker Hub publishing and Cosign signing are restricted to `dev` and `main`.
 - Add Jenkins credential sonarqube-token and SONAR_HOST_URL to enable SonarQube.
 - Set ZAP_TARGET_URL only for an owned, isolated development deployment.
 - Set COSIGN_KMS_URI only after configuring a signing key and permissions.
@@ -40,7 +41,7 @@ For a public Docker Hub repository, Kubernetes can pull without credentials. For
 Never store credentials in Git. Use Jenkins Credentials for Docker Hub and SonarQube tokens.
 
 ## ArgoCD bootstrap
-Install ArgoCD and ensure it can read this repository. Replace srujan12 in kubernetes/overlays/dev/kustomization.yaml with your Docker Hub username or organization. Replace REPLACE_WITH_COMMIT_SHA with the approved image tag, then bootstrap the root Application:
+Install ArgoCD and ensure it can read this repository. The dev overlay already points to `srujan12/taxi-booking`. After a trusted Jenkins build has pushed an image, replace `REPLACE_WITH_COMMIT_SHA` in kubernetes/overlays/dev/kustomization.yaml with the exact full commit SHA from the Jenkins `image-tag.txt` artifact. Do not sync the workload Application while the placeholder remains. Commit this GitOps image update through a reviewed change, then bootstrap the root Application:
 
 kubectl apply -n argocd -f gitops/argocd/root-app.yaml
 
