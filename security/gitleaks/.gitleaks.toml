@@ -1,0 +1,5 @@
+[extend]
+useDefault = true
+[allowlist]
+description = "Reviewed false positives only"
+paths = ['''(^|/)reports/''', '''(^|/)target/''']
