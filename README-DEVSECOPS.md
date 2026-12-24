@@ -29,7 +29,8 @@ For a public Docker Hub repository, Kubernetes can pull without credentials. For
 
 ## Jenkins prerequisites
 - Docker CLI and daemon access.
-- Maven and Java 8 (the current Maven compiler target is Java 7).
+- Maven 3.9.x and JDK 21 on the Jenkins agent (the Maven compiler configuration targets Java 8 bytecode).
+- The runtime image is Tomcat 9.0.125 on Java 17; the application uses the Java EE `javax.*` namespace.
 - Jenkins Pipeline, Credentials Binding and JUnit plugins.
 - Configure pipeline script path as ci/Jenkinsfile.
 - Configure Jenkins global environment variable `DOCKERHUB_NAMESPACE=srujan12`.
@@ -41,7 +42,7 @@ For a public Docker Hub repository, Kubernetes can pull without credentials. For
 Never store credentials in Git. Use Jenkins Credentials for Docker Hub and SonarQube tokens.
 
 ## ArgoCD bootstrap
-Install ArgoCD and ensure it can read this repository. The dev overlay already points to `srujan12/taxi-booking`. After a trusted Jenkins build has pushed an image, replace `REPLACE_WITH_COMMIT_SHA` in kubernetes/overlays/dev/kustomization.yaml with the exact full commit SHA from the Jenkins `image-tag.txt` artifact. Do not sync the workload Application while the placeholder remains. Commit this GitOps image update through a reviewed change, then bootstrap the root Application:
+Install ArgoCD and ensure it can read this repository. The Kind-local overlay is `kubernetes/overlays/kind` and keeps the `taxi-booking:dev` image loaded into the local Kind node. The ArgoCD dev overlay is `kubernetes/overlays/dev` and points to `docker.io/srujan12/taxi-booking`. After a trusted Jenkins build has pushed an image, replace `REPLACE_WITH_COMMIT_SHA` in `kubernetes/overlays/dev/kustomization.yaml` with the exact full commit SHA from the Jenkins `image-tag.txt` artifact. Do not sync the Application while the placeholder remains. Merge the reviewed GitOps change into the `dev` branch because the ArgoCD Application tracks `targetRevision: dev`. Do not sync the workload Application while the placeholder remains. Commit this GitOps image update through a reviewed change, then bootstrap the root Application:
 
 kubectl apply -n argocd -f gitops/argocd/root-app.yaml
 
@@ -60,14 +61,14 @@ The Kyverno Application is assigned an earlier sync wave than the policy Applica
 - DefectDojo is not wired yet; it can be added later as a findings aggregation platform.
 
 ## Important staged rollout
-- Existing app uses legacy Java/Tomcat dependencies. Do not upgrade runtime blindly; validate compatibility first.
-- The Tomcat image may run as root. The Deployment does not claim non-root hardening until the container user is verified and a hardened image is built.
+- Existing app uses legacy Java EE `javax.*` APIs and old dependencies. Tomcat 9 is the compatible supported major line; Tomcat 10+ requires Jakarta namespace migration. The updated image is configured for Tomcat 9.0.125 / Java 17 and UID/GID 10001, but this must pass a clean image build and runtime test before it is considered verified.
+- Tomcat 9.0.x reaches end of support on 31 March 2027. Plan and test the Tomcat 9.1 transition when the branch is released.
 - Kyverno policy starts in Audit mode. Review reports before Enforce.
 - Dependency-Check uses CVSS threshold 11 as an initial report-only setting for this legacy dependency tree. After triage, set an agreed threshold and remediate findings.
 - Trivy HIGH/CRITICAL findings fail the pipeline.
-- ZAP is conditional and must target an owned test environment.
+- ZAP is conditional and must target an owned test environment. Its report output uses the Jenkins `jenkins_home` named volume so it remains visible to the Jenkins workspace and artifact archiver.
 - Rotate and restrict the previously exposed Google Maps API key in Google Cloud, then remove it from source. A scanner finding does not revoke a credential.
-- Exclude generated Maven target directories from Git and retain scan reports as CI artifacts.
+- Exclude generated Maven target directories from Git and retain scan reports as CI artifacts. The Docker `.dockerignore` excludes generated files and local secrets while explicitly retaining `taxi-booking/target/taxi-booking-1.0.1.war` for the image build.
 
 ## Production follow-up
 Pin scanner image digests, configure Docker Hub immutable tags, automate GitOps updates through reviewed PRs, add Cosign signature verification at admission, and move GitOps manifests to a separate repository when adopting production separation of duties.
