@@ -33,8 +33,7 @@
       <plugin>
         <artifactId>maven-compiler-plugin</artifactId>
         <configuration>
-          <source>1.7</source>
-          <target>1.7</target>
+          <release>8</release>
         </configuration>
       </plugin>
 
@@ -92,7 +91,7 @@
 
         <plugin>
           <artifactId>maven-compiler-plugin</artifactId>
-          <version>2.3.2</version>
+          <version>3.13.0</version>
         </plugin>
                
         <plugin>
