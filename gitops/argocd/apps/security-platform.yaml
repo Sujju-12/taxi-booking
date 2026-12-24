@@ -1,0 +1,18 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: taxi-booking-security-platform
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Sujju-12/taxi-booking.git
+    targetRevision: dev
+    path: gitops/security-tools
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: security-tools
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
