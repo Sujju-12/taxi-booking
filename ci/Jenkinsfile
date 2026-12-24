@@ -7,8 +7,6 @@ pipeline {
   }
   environment {
     IMAGE_NAME = 'taxi-booking'
-    // Set this to your Docker Hub namespace in Jenkins configuration.
-    DOCKERHUB_NAMESPACE = 'YOUR_DOCKERHUB_USERNAME'
     IMAGE_TAG = ''
   }
   stages {
@@ -66,7 +64,7 @@ pipeline {
     stage('Build container image') {
       steps {
         sh '''
-          test "$DOCKERHUB_NAMESPACE" != "YOUR_DOCKERHUB_USERNAME"
+          test -n "$DOCKERHUB_NAMESPACE"
           IMAGE_TAG="$(git rev-parse --short=12 HEAD)"
           echo "$IMAGE_TAG" > image-tag.txt
           docker build --pull -t "$DOCKERHUB_NAMESPACE/$IMAGE_NAME:$IMAGE_TAG" .
