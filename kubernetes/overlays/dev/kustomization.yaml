@@ -2,12 +2,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: taxi-booking
 resources:
-  - ../../base/namespace.yaml
-  - ../../base/deployment.yaml
-  - ../../base/service.yaml
-  - ../../base/ingress.yaml
-  - ../../base/middleware.yaml
-  - ../../base/network-policy.yaml
+  - ../../base
 images:
   - name: taxi-booking
     newName: srujan12/taxi-booking
