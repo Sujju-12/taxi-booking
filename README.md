@@ -38,7 +38,8 @@ Jenkins is intended to build, test, scan and publish images. **ArgoCD owns Kuber
 
 - `ci/Jenkinsfile` — Jenkins pipeline.
 - `kubernetes/base/` — namespace, deployment, service, ingress, Traefik middleware and NetworkPolicy.
-- `kubernetes/overlays/dev/` — local Kind overlay.
+- `kubernetes/overlays/kind/` — local Kind overlay using the image loaded into the Kind node.
+- `kubernetes/overlays/dev/` — registry-backed overlay consumed by the ArgoCD dev Application.
 - `gitops/argocd/` — ArgoCD application configuration.
 - `README-DEVSECOPS.md` — additional CI/CD and GitOps setup notes.
 
@@ -53,6 +54,8 @@ Jenkins is intended to build, test, scan and publish images. **ArgoCD owns Kuber
 The commands below assume the repository is checked out locally and the current branch is `feature/jenkins-scanner-volume-fix`.
 
 ## Step-by-step: local Kubernetes deployment
+
+The local Kind workflow uses `kubernetes/overlays/kind`. The ArgoCD-managed dev workflow uses `kubernetes/overlays/dev`; do not sync that overlay until its placeholder image tag has been replaced with a real Jenkins build tag.
 
 ### 1. Get the project and select the working branch
 
@@ -77,7 +80,7 @@ The application WAR is expected at `taxi-booking/target/taxi-booking-1.0.1.war`.
 docker build -t taxi-booking:dev .
 ```
 
-The current Dockerfile runs Tomcat as UID/GID 33 (www-data), copies the WAR with non-root ownership, defines a health check, and disables automatic WAR unpacking/deployment. This is a verified non-root setup, but UID 33 is below the common hardened baseline of 10000; see the follow-up section.
+The updated Dockerfile uses the versioned Tomcat 9.0.125 / Java 17 image, creates a dedicated UID/GID 10001, copies the WAR with non-root ownership, defines a health check, and disables automatic WAR unpacking/deployment. Tomcat 9 preserves the application's `javax.*` namespace. Rebuild and test this updated image before treating the change as verified. Tomcat 9.0.x support ends on 31 March 2027; plan the move to the Tomcat 9.1 line when available.
 
 ### 4. Create or check the Kind cluster
 
@@ -99,7 +102,7 @@ kind create cluster --name taxi-booking-dev
 kind load docker-image taxi-booking:dev --name taxi-booking-dev
 ```
 
-For a local image, the dev overlay uses `imagePullPolicy: IfNotPresent`. The image must be loaded into the Kind node before deployment.
+For a local image, the Kind overlay uses `imagePullPolicy: IfNotPresent`. The image must be loaded into the Kind node before deployment. The separate ArgoCD dev overlay points to Docker Hub and must be updated with the actual commit tag produced by Jenkins before syncing.
 
 ### 6. Install Traefik
 
@@ -127,8 +130,8 @@ kubectl get ingressclass
 ### 7. Render and inspect the dev overlay
 
 ```bash
-kubectl kustomize kubernetes/overlays/dev
-kubectl kustomize kubernetes/overlays/dev | grep 'image:'
+kubectl kustomize kubernetes/overlays/kind
+kubectl kustomize kubernetes/overlays/kind | grep 'image:'
 ```
 
 Expected local image reference:
@@ -140,7 +143,7 @@ image: taxi-booking:dev
 ### 8. Apply the Kubernetes resources
 
 ```bash
-kubectl apply -k kubernetes/overlays/dev
+kubectl apply -k kubernetes/overlays/kind
 kubectl rollout status deployment/taxi-booking -n taxi-booking
 kubectl get pods,svc,ingress,middleware,networkpolicy -n taxi-booking
 ```
@@ -219,7 +222,7 @@ These items are **not claimed as completed**:
 
 1. **TLS/HTTPS:** The local Ingress currently serves HTTP. Configure a certificate (for example with cert-manager and a trusted/internal issuer) and add a `tls` section to the Ingress before claiming HTTPS.
 2. **NetworkPolicy enforcement:** The NetworkPolicy manifest is present, but the default Kind `kindnet` CNI does not enforce NetworkPolicy. Install and verify a policy-capable CNI such as Calico or Cilium before claiming pod traffic isolation.
-3. **Higher non-root UID:** Move Tomcat from UID/GID 33 to a dedicated UID/GID (for example 10001), update image directory ownership and Kubernetes security contexts together, then rebuild and test the image.
+3. **Higher non-root UID:** The Dockerfile and Kubernetes Deployment are now configured for UID/GID 10001. Rebuild the image and verify the running process identity, writable mounted directories and application response before marking this control verified.
 4. **Image immutability:** Use a real registry image digest or immutable full-commit-SHA tag in non-local overlays. Do not invent or hardcode a digest.
 5. **Checkov findings:** Previously observed findings included UID policy, image pull policy, digest pinning and NetworkPolicy enforcement/configuration. Re-run Checkov after changes and document any justified local-development exceptions.
 6. **Pipeline completion:** Verify Trivy filesystem/image scans, SBOM generation, image publishing, Cosign signing and GitOps handoff in a complete Jenkins run. Configure required credentials and permissions first.
