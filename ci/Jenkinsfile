@@ -7,7 +7,6 @@ pipeline {
   }
   environment {
     IMAGE_NAME = 'taxi-booking'
-    IMAGE_TAG = ''
   }
   stages {
     stage('Checkout') {
@@ -65,7 +64,7 @@ pipeline {
       steps {
         sh '''
           test -n "$DOCKERHUB_NAMESPACE"
-          IMAGE_TAG="$(git rev-parse --short=12 HEAD)"
+          IMAGE_TAG="$(git rev-parse HEAD)"
           echo "$IMAGE_TAG" > image-tag.txt
           docker build --pull -t "$DOCKERHUB_NAMESPACE/$IMAGE_NAME:$IMAGE_TAG" .
         '''
@@ -88,20 +87,29 @@ pipeline {
       }
     }
     stage('Push image to Docker Hub') {
+      when {
+        expression { env.BRANCH_NAME in ['dev', 'main'] }
+      }
       steps {
         withCredentials([usernamePassword(credentialsId: 'dockerhub-credentials',
           usernameVariable: 'DOCKERHUB_USERNAME', passwordVariable: 'DOCKERHUB_TOKEN')]) {
           sh '''
             IMAGE_TAG="$(cat image-tag.txt)"
+            set +x
+            trap 'docker logout >/dev/null 2>&1 || true' EXIT
             echo "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
             docker push "$DOCKERHUB_NAMESPACE/$IMAGE_NAME:$IMAGE_TAG"
-            docker logout
           '''
         }
       }
     }
     stage('Cosign image signing') {
-      when { expression { return env.COSIGN_KMS_URI?.trim() } }
+      when {
+        allOf {
+          expression { env.BRANCH_NAME in ['dev', 'main'] }
+          expression { return env.COSIGN_KMS_URI?.trim() }
+        }
+      }
       steps {
         sh 'IMAGE_TAG="$(cat image-tag.txt)"; cosign sign --yes --key "$COSIGN_KMS_URI" "$DOCKERHUB_NAMESPACE/$IMAGE_NAME:$IMAGE_TAG"'
       }
