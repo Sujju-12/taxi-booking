@@ -3,3 +3,7 @@ kind: Kustomization
 namespace: taxi-booking
 resources:
   - ../../base
+images:
+  - name: taxi-booking
+    newName: docker.io/srujan12/taxi-booking
+    newTag: REPLACE_WITH_COMMIT_SHA
