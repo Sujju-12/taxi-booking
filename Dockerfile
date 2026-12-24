@@ -5,12 +5,14 @@ LABEL maintainer="Vcube"
 # Copy the application WAR with non-root ownership
 COPY --chown=33:33 ./taxi-booking/target/taxi-booking-1.0.1.war /usr/local/tomcat/webapps/
 
-# Allow the Tomcat runtime user to write to required directories
-RUN chown -R 33:33 \
-    /usr/local/tomcat/webapps \
-    /usr/local/tomcat/logs \
-    /usr/local/tomcat/temp \
-    /usr/local/tomcat/work
+# Prepare Tomcat runtime and deployment directories for the non-root user
+RUN mkdir -p /usr/local/tomcat/conf/Catalina/localhost \
+    && chown -R 33:33 \
+       /usr/local/tomcat/webapps \
+       /usr/local/tomcat/logs \
+       /usr/local/tomcat/temp \
+       /usr/local/tomcat/work \
+       /usr/local/tomcat/conf/Catalina
 
 # Run Tomcat without root privileges
 USER 33:33
