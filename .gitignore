@@ -1,0 +1,26 @@
+# Maven build output
+**/target/
+*.war
+*.jar
+
+# Scanner output and local caches
+reports/
+.odc-data/
+.trivy/
+*.sarif
+*.sbom.json
+
+# Local secrets and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+cosign.key
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
