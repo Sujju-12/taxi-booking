@@ -1,0 +1,11 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: taxi-booking
+resources:
+  - ../../base/namespace.yaml
+  - ../../base/deployment.yaml
+  - ../../base/service.yaml
+images:
+  - name: taxi-booking
+    newName: srujan12/taxi-booking
+    newTag: REPLACE_WITH_COMMIT_SHA

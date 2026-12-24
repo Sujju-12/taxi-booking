@@ -1,0 +1,134 @@
+pipeline {
+  agent any
+  options {
+    timestamps()
+    disableConcurrentBuilds()
+    buildDiscarder(logRotator(numToKeepStr: '20'))
+  }
+  environment {
+    IMAGE_NAME = 'taxi-booking'
+  }
+  stages {
+    stage('Checkout') {
+      steps { checkout scm }
+    }
+    stage('Prepare reports') {
+      steps {
+        sh 'mkdir -p reports/gitleaks reports/dependency-check reports/trivy reports/checkov reports/syft reports/zap'
+      }
+    }
+    stage('Gitleaks secret scan') {
+      steps {
+        sh '''
+          docker run --rm -v "$WORKSPACE:/repo" zricethezav/gitleaks:latest detect             --source=/repo --config=/repo/security/gitleaks/.gitleaks.toml --redact             --report-format json --report-path=/repo/reports/gitleaks/report.json
+        '''
+      }
+    }
+    stage('Maven build and unit tests') {
+      steps {
+        sh 'mvn -B -ntp clean verify'
+        sh 'test -f taxi-booking/target/taxi-booking-1.0.1.war'
+      }
+    }
+    stage('OWASP Dependency-Check') {
+      steps {
+        sh '''
+          docker run --rm -u "$(id -u):$(id -g)"             -v "$WORKSPACE:/src" -v "$WORKSPACE/.odc-data:/usr/share/dependency-check/data"             -v "$WORKSPACE/reports/dependency-check:/report" owasp/dependency-check:latest             --project "taxi-booking" --scan /src --format ALL --out /report             --suppression /src/security/dependency-check/suppression.xml --failOnCVSS 11
+        '''
+      }
+    }
+    stage('SonarQube SAST') {
+      when { expression { return env.SONAR_HOST_URL?.trim() } }
+      steps {
+        withCredentials([string(credentialsId: 'sonarqube-token', variable: 'SONAR_TOKEN')]) {
+          sh '''
+            docker run --rm -e SONAR_HOST_URL="$SONAR_HOST_URL" -e SONAR_TOKEN="$SONAR_TOKEN"               -v "$WORKSPACE:/usr/src" sonarsource/sonar-scanner-cli:latest               -Dsonar.projectKey=taxi-booking -Dsonar.projectBaseDir=/usr/src               -Dsonar.sources=server/src,taxi-booking/src
+          '''
+        }
+      }
+    }
+    stage('Checkov IaC scan') {
+      steps {
+        sh 'docker run --rm -v "$WORKSPACE:/work" bridgecrew/checkov:latest -d /work --framework dockerfile,kubernetes,terraform -o cli'
+      }
+    }
+    stage('Trivy filesystem and manifest scan') {
+      steps {
+        sh '''
+          docker run --rm -v "$WORKSPACE:/work" aquasec/trivy:latest             fs --config /work/security/trivy/trivy.yaml --scanners vuln,misconfig,secret             --exit-code 1 --format json --output /work/reports/trivy/fs-report.json /work
+          docker run --rm -v "$WORKSPACE:/work" aquasec/trivy:latest             config --exit-code 1 --severity HIGH,CRITICAL /work/kubernetes
+        '''
+      }
+    }
+    stage('Build container image') {
+      steps {
+        sh '''
+          test -n "$DOCKERHUB_NAMESPACE"
+          IMAGE_TAG="$(git rev-parse HEAD)"
+          echo "$IMAGE_TAG" > image-tag.txt
+          docker build --pull -t "$DOCKERHUB_NAMESPACE/$IMAGE_NAME:$IMAGE_TAG" .
+        '''
+      }
+    }
+    stage('Trivy image scan') {
+      steps {
+        sh '''
+          IMAGE_TAG="$(cat image-tag.txt)"
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest             image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1             "$DOCKERHUB_NAMESPACE/$IMAGE_NAME:$IMAGE_TAG"
+        '''
+      }
+    }
+    stage('Syft SBOM') {
+      steps {
+        sh '''
+          IMAGE_TAG="$(cat image-tag.txt)"
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock             -v "$WORKSPACE/reports/syft:/out" anchore/syft:latest             "$DOCKERHUB_NAMESPACE/$IMAGE_NAME:$IMAGE_TAG" -o cyclonedx-json=/out/sbom.cyclonedx.json
+        '''
+      }
+    }
+    stage('Push image to Docker Hub') {
+      when {
+        expression { env.BRANCH_NAME in ['dev', 'main'] }
+      }
+      steps {
+        withCredentials([usernamePassword(credentialsId: 'dockerhub-credentials',
+          usernameVariable: 'DOCKERHUB_USERNAME', passwordVariable: 'DOCKERHUB_TOKEN')]) {
+          sh '''
+            IMAGE_TAG="$(cat image-tag.txt)"
+            set +x
+            trap 'docker logout >/dev/null 2>&1 || true' EXIT
+            echo "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+            docker push "$DOCKERHUB_NAMESPACE/$IMAGE_NAME:$IMAGE_TAG"
+          '''
+        }
+      }
+    }
+    stage('Cosign image signing') {
+      when {
+        allOf {
+          expression { env.BRANCH_NAME in ['dev', 'main'] }
+          expression { return env.COSIGN_KMS_URI?.trim() }
+        }
+      }
+      steps {
+        sh 'IMAGE_TAG="$(cat image-tag.txt)"; cosign sign --yes --key "$COSIGN_KMS_URI" "$DOCKERHUB_NAMESPACE/$IMAGE_NAME:$IMAGE_TAG"'
+      }
+    }
+    stage('OWASP ZAP baseline DAST') {
+      when { expression { return env.ZAP_TARGET_URL?.trim() } }
+      steps { sh 'bash security/zap/baseline.sh' }
+    }
+    stage('GitOps handoff') {
+      steps {
+        archiveArtifacts artifacts: 'image-tag.txt,reports/**/*', allowEmptyArchive: true
+        echo 'Review the image tag and update the GitOps overlay through a reviewed Git change. ArgoCD deploys; Jenkins does not run kubectl apply.'
+      }
+    }
+  }
+  post {
+    always {
+      archiveArtifacts artifacts: 'reports/**/*', allowEmptyArchive: true
+      junit testResults: '**/target/surefire-reports/*.xml', allowEmptyResults: true
+    }
+  }
+}
