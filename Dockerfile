@@ -28,7 +28,7 @@ RUN set -eux; \
       /usr/local/tomcat/work \
       /usr/local/tomcat/conf/Catalina
 
-ENV HOME=/usr/local/tomcat
+ENV HOME=/tmp
 
 # Run Tomcat without root privileges.
 USER 10001:10001
