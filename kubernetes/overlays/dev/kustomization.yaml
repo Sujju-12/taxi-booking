@@ -7,5 +7,5 @@ resources:
   - ../../base/service.yaml
 images:
   - name: taxi-booking
-    newName: REPLACE_WITH_ECR_REGISTRY/taxi-booking
+    newName: YOUR_DOCKERHUB_USERNAME/taxi-booking
     newTag: REPLACE_WITH_COMMIT_SHA
