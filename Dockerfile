@@ -17,8 +17,8 @@ USER 33:33
 
 EXPOSE 8080
 
-# Check whether the Tomcat HTTP endpoint is responding
+# Check the deployed application context
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-    CMD curl -fsS http://127.0.0.1:8080/ || exit 1
+    CMD curl -fsS http://127.0.0.1:8080/taxi-booking-1.0.1/ || exit 1
 
 CMD ["catalina.sh", "run"]
