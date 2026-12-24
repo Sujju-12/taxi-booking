@@ -127,7 +127,7 @@ kubectl get pods,svc -n traefik
 kubectl get ingressclass
 ```
 
-### 7. Render and inspect the dev overlay
+### 7. Render and inspect the Kind overlay
 
 ```bash
 kubectl kustomize kubernetes/overlays/kind
