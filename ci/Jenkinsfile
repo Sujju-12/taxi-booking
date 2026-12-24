@@ -20,8 +20,17 @@ pipeline {
     stage('Gitleaks secret scan') {
       steps {
         sh '''
-          docker run --rm -v "$WORKSPACE:/repo" zricethezav/gitleaks:latest detect             --source=/repo --config=/repo/security/gitleaks/.gitleaks.toml --redact             --report-format json --report-path=/repo/reports/gitleaks/report.json
+            docker run --rm \
+            -u "$(id -u):$(id -g)" \
+            -v jenkins_home:/var/jenkins_home \
+            zricethezav/gitleaks:latest detect \
+            --source="$WORKSPACE" \
+            --config="$WORKSPACE/security/gitleaks/.gitleaks.toml" \
+            --redact \
+            --report-format json \
+            --report-path="$WORKSPACE/reports/gitleaks/report.json"
         '''
+      
       }
     }
     stage('Maven build and unit tests') {
