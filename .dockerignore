@@ -1,0 +1,35 @@
+# Git metadata and local tooling
+.git
+.git/**
+**/.git
+**/.git/**
+.vscode/
+.idea/
+**/.venv/
+**/node_modules/
+
+# Scanner output and caches
+reports/
+**/reports/
+.odc-data/
+**/.odc-data/
+.trivy/
+**/.trivy/
+
+# Exclude generated Maven output, but retain the WAR copied by Dockerfile.
+**/target/**
+!taxi-booking/target/
+!taxi-booking/target/taxi-booking-1.0.1.war
+
+# Local credentials and private key material
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+cosign.key
+
+# Scanner reports and generated SBOMs
+*.sarif
+*.sbom.json
