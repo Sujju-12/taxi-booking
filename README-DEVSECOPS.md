@@ -11,28 +11,36 @@ This starter adds CI security checks and ArgoCD-managed Kubernetes configuration
 6. Trivy filesystem, secret, Dockerfile and Kubernetes manifest scans.
 7. Docker image build and Trivy image scan.
 8. Syft CycloneDX SBOM generation.
-9. ECR image push.
-10. Optional Cosign signing with a KMS key.
+9. Push the approved immutable commit-SHA tag to Docker Hub.
+10. Optional Cosign signing.
 11. Optional OWASP ZAP baseline DAST against a non-production URL.
 12. Publish reports and image tag for a reviewed GitOps update.
 
 Jenkins does not deploy to Kubernetes. ArgoCD reconciles manifests from Git.
 
+## Docker Hub configuration
+1. Create a Docker Hub repository named taxi-booking.
+2. Set the Jenkins environment variable DOCKERHUB_NAMESPACE to your Docker Hub username or organization.
+3. Add a Jenkins Username with password credential with ID dockerhub-credentials. Use a Docker Hub access token as the password, not your account password.
+4. The pipeline tags images as DOCKERHUB_NAMESPACE/taxi-booking:GIT_COMMIT_SHA.
+5. Prefer an immutable-tag policy for release tags in Docker Hub.
+
+For a public Docker Hub repository, Kubernetes can pull without credentials. For a private repository, create an imagePullSecret in the taxi-booking namespace and reference it from the Deployment's spec.template.spec.imagePullSecrets. Never commit the secret YAML or token.
+
 ## Jenkins prerequisites
 - Docker CLI and daemon access.
 - Maven and Java 8 (the current Maven compiler target is Java 7).
-- AWS CLI and least-privilege ECR push permissions.
 - Jenkins Pipeline, Credentials Binding and JUnit plugins.
 - Configure pipeline script path as ci/Jenkinsfile.
-- Configure ECR_REGISTRY as ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com and AWS_DEFAULT_REGION.
+- Configure DOCKERHUB_NAMESPACE in Jenkins.
 - Add Jenkins credential sonarqube-token and SONAR_HOST_URL to enable SonarQube.
 - Set ZAP_TARGET_URL only for an owned, isolated development deployment.
-- Set COSIGN_KMS_URI only after configuring a KMS signing key and permissions.
+- Set COSIGN_KMS_URI only after configuring a signing key and permissions.
 
-Never store credentials in Git. Prefer IAM roles/OIDC over long-lived AWS keys.
+Never store credentials in Git. Use Jenkins Credentials for Docker Hub and SonarQube tokens.
 
 ## ArgoCD bootstrap
-Install ArgoCD and ensure it can read this repository. Review the ECR image placeholder in kubernetes/overlays/dev/kustomization.yaml. Then bootstrap the root Application:
+Install ArgoCD and ensure it can read this repository. Replace YOUR_DOCKERHUB_USERNAME in kubernetes/overlays/dev/kustomization.yaml with your Docker Hub username or organization. Replace REPLACE_WITH_COMMIT_SHA with the approved image tag, then bootstrap the root Application:
 
 kubectl apply -n argocd -f gitops/argocd/root-app.yaml
 
@@ -47,8 +55,8 @@ The Kyverno Application is assigned an earlier sync wave than the policy Applica
 ## What is deployed vs run in CI
 - Gitleaks, OWASP Dependency-Check, Checkov, Trivy CLI, Syft, Cosign and ZAP run as pipeline tools.
 - Kyverno, Trivy Operator and Kubescape are configured as ArgoCD-managed cluster components.
-- SonarQube is an external service in this starter: configure SONAR_HOST_URL and the Jenkins credential. Deploying SonarQube itself requires persistent storage and substantial memory; do not enable it on a small Kind VM without sizing.
-- DefectDojo is not wired yet; it can be added later as a findings aggregation platform after we decide its storage/database setup.
+- SonarQube is an external service in this starter: configure SONAR_HOST_URL and the Jenkins credential. Deploying SonarQube itself requires persistent storage and substantial memory; size it before installing.
+- DefectDojo is not wired yet; it can be added later as a findings aggregation platform.
 
 ## Important staged rollout
 - Existing app uses legacy Java/Tomcat dependencies. Do not upgrade runtime blindly; validate compatibility first.
@@ -61,4 +69,4 @@ The Kyverno Application is assigned an earlier sync wave than the policy Applica
 - Exclude generated Maven target directories from Git and retain scan reports as CI artifacts.
 
 ## Production follow-up
-Pin scanner image digests, configure ECR immutable tags, automate GitOps updates through reviewed PRs, add Cosign signature verification at admission, and move GitOps manifests to a separate repository when adopting production separation of duties.
+Pin scanner image digests, configure Docker Hub immutable tags, automate GitOps updates through reviewed PRs, add Cosign signature verification at admission, and move GitOps manifests to a separate repository when adopting production separation of duties.
