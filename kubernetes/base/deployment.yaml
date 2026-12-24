@@ -14,25 +14,63 @@ spec:
         app: taxi-booking
     spec:
       automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 33
+        runAsGroup: 33
+        fsGroup: 33
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: web
           image: taxi-booking:dev
+          imagePullPolicy: IfNotPresent
           ports:
             - name: http
               containerPort: 8080
           securityContext:
             allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 33
+            runAsGroup: 33
+            readOnlyRootFilesystem: true
             capabilities:
-              drop: ["ALL"]
-            runAsNonRoot: false # Legacy Tomcat image user must be verified before hardening.
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tomcat-logs
+              mountPath: /usr/local/tomcat/logs
+            - name: tomcat-temp
+              mountPath: /usr/local/tomcat/temp
+            - name: tomcat-work
+              mountPath: /usr/local/tomcat/work
+            - name: tmp
+              mountPath: /tmp
           resources:
-            requests: { cpu: 100m, memory: 256Mi }
-            limits: { cpu: 500m, memory: 512Mi }
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
           readinessProbe:
-            httpGet: { path: /, port: http }
+            httpGet:
+              path: /taxi-booking-1.0.1/
+              port: http
             initialDelaySeconds: 30
             periodSeconds: 10
           livenessProbe:
-            httpGet: { path: /, port: http }
+            httpGet:
+              path: /taxi-booking-1.0.1/
+              port: http
             initialDelaySeconds: 60
             periodSeconds: 20
+      volumes:
+        - name: tomcat-logs
+          emptyDir: {}
+        - name: tomcat-temp
+          emptyDir: {}
+        - name: tomcat-work
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
