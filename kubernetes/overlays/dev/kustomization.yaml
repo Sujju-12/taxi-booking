@@ -5,6 +5,9 @@ resources:
   - ../../base/namespace.yaml
   - ../../base/deployment.yaml
   - ../../base/service.yaml
+  - ../../base/ingress.yaml
+  - ../../base/middleware.yaml
+  - ../../base/network-policy.yaml
 images:
   - name: taxi-booking
     newName: srujan12/taxi-booking
